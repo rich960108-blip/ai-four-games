@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<title>AI 四合一視覺化遊戲</title>
+<style>
+:root{--bg:#f4f4f2;--card:#fff;--ink:#151515;--muted:#737373;--line:#e5e5e5;--accent:#111}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif}
+header{padding:22px 18px 12px;max-width:980px;margin:auto}h1{font-size:25px;margin:0 0 5px;letter-spacing:.5px}.sub{color:var(--muted);font-size:13px}
+main{max-width:980px;margin:auto;padding:10px 16px 40px}.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0 16px}
+.tab{border:1px solid var(--line);background:#fff;border-radius:13px;padding:12px 4px;font-size:13px;font-weight:700;cursor:pointer}
+.tab.active{background:#111;color:white;border-color:#111}
+.panel{display:none;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:17px;box-shadow:0 4px 18px #00000008}.panel.active{display:block}
+h2{font-size:20px;margin:0 0 6px}.desc{font-size:13px;color:var(--muted);margin:0 0 15px}
+.camera{background:#111;border-radius:15px;overflow:hidden;position:relative;aspect-ratio:4/3;display:grid;place-items:center;color:#aaa}
+video{width:100%;height:100%;object-fit:cover;display:none;transform:scaleX(-1)}canvas.preview{width:100%;height:100%;object-fit:contain;display:none}
+.placeholder{text-align:center;padding:20px;font-size:14px}.camtools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+button,.select{border:1px solid #ddd;background:#fff;border-radius:11px;padding:11px 14px;font-size:14px;font-weight:650;cursor:pointer;color:#111}
+button.primary{background:#111;color:#fff;border-color:#111}button:disabled{opacity:.4;cursor:not-allowed}
+.result{background:#f5f5f5;border-radius:13px;padding:14px;margin-top:12px;min-height:60px}
+.big{font-size:28px;font-weight:800;text-align:center;margin:8px 0}.small{font-size:12px;color:var(--muted)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>*{flex:1}
+.score{display:flex;justify-content:space-around;text-align:center;margin-top:12px}.score strong{display:block;font-size:22px}
+input,select{padding:11px;border:1px solid #ddd;border-radius:10px;font-size:15px;background:white;max-width:100%}
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;max-width:330px;margin:15px auto}
+.cell{aspect-ratio:1;border:1px solid #ddd;border-radius:13px;background:#fafafa;font-size:46px;font-weight:800;display:grid;place-items:center}
+.cell:disabled{opacity:1;color:#111}.notice{font-size:12px;color:#777;line-height:1.6;margin-top:12px}
+footer{font-size:11px;color:#888;text-align:center;padding:20px}
+@media(max-width:520px){header{padding-top:18px}.tab{font-size:12px;padding:11px 2px}.panel{padding:13px}.camtools button{flex:1}.big{font-size:25px}}
+</style>
+</head>
+<body>
+<header><h1>AI 四合一視覺化遊戲</h1><div class="sub">CAMERA · RECOGNITION · MINI GAMES</div></header>
+<main>
+<div class="tabs">
+<button class="tab active" data-game="rps">✊ 猜拳</button>
+<button class="tab" data-game="dice">🎲 骰子</button>
+<button class="tab" data-game="cards">🂡 撲克牌</button>
+<button class="tab" data-game="ttt">⭕ 井字遊戲</button>
+</div>
+
+<section class="panel active" id="rps">
+<h2>剪刀石頭布</h2><p class="desc">開啟鏡頭，比出手勢，系統辨識後與電腦對戰。</p>
+<div class="camera"><video id="video-rps" playsinline></video><img id="photo-rps" style="display:none;width:100%;height:100%;object-fit:contain"><div class="placeholder" id="placeholder-rps">尚未拍攝<br>可開啟相機或使用手機拍照</div></div>
+<input class="capture-input" id="capture-rps" type="file" accept="image/*" capture="environment" onchange="loadCaptured('rps',this)" hidden>
+<div class="camtools"><button class="primary" onclick="openCameraOrCapture('rps')">開啟／拍攝</button><button onclick="recognizeHand()">辨識手勢</button><button onclick="stopCamera()">關閉相機</button></div>
+<div class="result" id="rps-result">等待玩家出拳。</div>
+<div class="score"><div>玩家勝場<strong id="rps-win">0</strong></div><div>平手<strong id="rps-draw">0</strong></div><div>電腦勝場<strong id="rps-lose">0</strong></div></div>
+<div class="row" style="margin-top:12px"><button onclick="playRps('剪刀')">手動：剪刀</button><button onclick="playRps('石頭')">手動：石頭</button><button onclick="playRps('布')">手動：布</button></div>
+</section>
+
+<section class="panel" id="dice">
+<h2>骰子比大小</h2><p class="desc">將骰子平放、點數朝上，拍攝後由影像分析估算點數。</p>
+<div class="camera"><video id="video-dice" playsinline></video><img id="photo-dice" style="display:none;width:100%;height:100%;object-fit:contain"><div class="placeholder" id="placeholder-dice">請讓骰子完整入鏡，避免反光與遮擋</div></div>
+<input id="capture-dice" type="file" accept="image/*" capture="environment" onchange="loadCaptured('dice',this)" hidden>
+<div class="camtools"><button class="primary" onclick="openCameraOrCapture('dice')">開啟／拍攝</button><button onclick="readDice()">分析骰子點數</button><button onclick="stopCamera()">關閉相機</button></div>
+<div class="row"><label>玩家點數 <select id="dice-player"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label><button class="primary" onclick="rollDice()">與電腦比大小</button></div>
+<div class="result" id="dice-result">分析後可確認點數，再開始對戰。</div>
+</section>
+
+<section class="panel" id="cards">
+<h2>撲克牌比大小</h2><p class="desc">拍攝牌面後，依照辨識結果選擇花色與牌面；A 最大，2 最小。</p>
+<div class="camera"><video id="video-cards" playsinline></video><img id="photo-cards" style="display:none;width:100%;height:100%;object-fit:contain"><div class="placeholder" id="placeholder-cards">請將單張撲克牌正面朝向鏡頭</div></div>
+<input id="capture-cards" type="file" accept="image/*" capture="environment" onchange="loadCaptured('cards',this)" hidden>
+<div class="camtools"><button class="primary" onclick="openCameraOrCapture('cards')">開啟／拍攝</button><button onclick="captureCard()">確認拍攝</button><button onclick="stopCamera()">關閉相機</button></div>
+<div class="row">
+<label>玩家花色<select id="suit"><option>♠ 黑桃</option><option>♥ 紅心</option><option>♦ 方塊</option><option>♣ 梅花</option></select></label>
+<label>玩家牌面<select id="rank"><option>A</option><option>K</option><option>Q</option><option>J</option><option>10</option><option>9</option><option>8</option><option>7</option><option>6</option><option>5</option><option>4</option><option>3</option><option>2</option></select></label>
+</div>
+<button class="primary" style="width:100%;margin-top:12px" onclick="playCard()">與電腦比牌</button>
+<div class="result" id="cards-result">拍攝後請確認牌面資料，再開始比牌。</div>
+</section>
+
+<section class="panel" id="ttt">
+<h2>井字遊戲</h2><p class="desc">玩家使用 X，電腦使用 O。點選空格即可落子，電腦會自動回應。</p>
+<div class="board" id="board"></div>
+<div class="result" id="ttt-result">輪到玩家 X。</div>
+<div class="row" style="margin-top:12px"><button class="primary" onclick="resetBoard()">重新開始</button><button onclick="cameraBoard()">使用鏡頭查看棋盤</button></div>
+<div class="notice">本版本以觸控棋盤作為可靠的主要輸入方式；鏡頭查看可協助拍攝棋盤，但尚未自動讀取整盤 O／X。</div>
+</section>
+
+<div class="notice">
+<strong>相機與辨識說明：</strong>若直接以 file:// 開啟，瀏覽器通常會封鎖網頁即時相機權限；本版會改用手機原生拍照選擇器作為備援。若要即時預覽，請部署到 HTTPS 網址（例如 GitHub Pages）。剪刀石頭布使用瀏覽器端手勢辨識模型；骰子使用影像點數分析。撲克牌目前採拍攝後人工確認牌面，井字遊戲採觸控操作。辨識可能受光線、角度及遮擋影響，請以畫面結果為準。
+</div>
+</main>
+<footer>Python 進階應用｜四款視覺化互動遊戲</footer>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script>
+let currentStream=null,currentGame=null,handModel=null;
+const scores={win:0,draw:0,lose:0};
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{
+ document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));
+ document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===b.dataset.game));
+ stopCamera();
+}));
+
+// Local file:// pages are not secure contexts for getUserMedia on many mobile browsers.
+// Use the Android/iOS native camera capture picker as a fallback.
+function openCameraOrCapture(game){
+ const secure = window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+ if(!secure || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+   const picker=document.getElementById('capture-'+game);
+   if(picker){picker.click();return;}
+   alert('此遊戲需要 HTTPS 網址才能使用相機。');
+   return;
+ }
+ startCamera(game);
+}
+function loadCaptured(game,input){
+ const file=input.files && input.files[0];
+ if(!file)return;
+ const url=URL.createObjectURL(file);
+ const img=document.getElementById('photo-'+game);
+ const video=document.getElementById('video-'+game);
+ if(video) video.style.display='none';
+ img.src=url;img.style.display='block';
+ document.getElementById('placeholder-'+game).style.display='none';
+ currentGame=game;
+ img.onload=()=>{img.dataset.ready='1';};
+}
+function getImageSource(game){
+ const img=document.getElementById('photo-'+game);
+ if(img && img.style.display!=='none' && img.complete && img.naturalWidth) return img;
+ const v=document.getElementById('video-'+game);
+ if(v && v.srcObject && v.videoWidth) return v;
+ return null;
+}
+
+async function startCamera(game){
+ stopCamera(); currentGame=game;
+ const video=document.getElementById('video-'+game);
+ const placeholder=document.getElementById('placeholder-'+game);
+ if(!video || !placeholder){alert('這個遊戲目前沒有相機預覽區，請使用遊戲內的操作方式。');return;}
+ // Android Chrome does not grant camera access to ordinary file:// pages.
+ if(!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+  placeholder.style.display='block';
+  placeholder.innerHTML='相機需要安全網址才能使用。<br><br>請先將 HTML 上傳到 GitHub Pages，使用 https:// 網址開啟。<br>直接從手機檔案管理器開啟 file:// 無法取得相機權限。';
+  alert('目前是 file:// 本機檔案，Chrome 不允許此頁面使用相機。請部署到 GitHub Pages 等 HTTPS 網址後再試。遊戲的手動操作仍可使用。');
+  return;
+ }
+ try{
+  let stream;
+  try{
+   stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+  }catch(firstError){
+   // Some phones do not support the preferred camera constraints; retry with a basic request.
+   stream=await navigator.mediaDevices.getUserMedia({audio:false,video:true});
+  }
+  currentStream=stream;
+  video.srcObject=stream;
+  video.setAttribute('playsinline','');
+  await video.play();
+  video.style.display='block';
+  placeholder.style.display='none';
+ }catch(e){
+  let message='相機啟動失敗：'+e.name+'。';
+  if(e.name==='NotAllowedError'||e.name==='PermissionDeniedError') message+='請在 Chrome 網站設定中允許相機權限。';
+  else if(e.name==='NotFoundError'||e.name==='DevicesNotFoundError') message+='找不到可用相機。';
+  else if(e.name==='NotReadableError'||e.name==='TrackStartError') message+='相機可能正被其他 App 使用，請關閉其他相機程式後重試。';
+  else message+='請確認相機權限並重新載入 HTTPS 網頁。';
+  placeholder.style.display='block'; placeholder.textContent=message;
+  alert(message);
+ }
+}
+function stopCamera(){
+ if(currentStream){currentStream.getTracks().forEach(t=>t.stop());currentStream=null;}
+ document.querySelectorAll('video').forEach(v=>{v.pause();v.srcObject=null;v.style.display='none'});
+ document.querySelectorAll('.placeholder').forEach(p=>{const panel=p.parentElement;const img=panel.querySelector('img');if(!img || img.style.display==='none')p.style.display='block';});
+}
+function playRps(player){
+ const choices=['剪刀','石頭','布'],computer=choices[Math.floor(Math.random()*3)];
+ let result=player===computer?'平手':((player==='石頭'&&computer==='剪刀')||(player==='剪刀'&&computer==='布')||(player==='布'&&computer==='石頭'))?'玩家獲勝':'電腦獲勝';
+ if(result==='玩家獲勝')scores.win++;else if(result==='平手')scores.draw++;else scores.lose++;
+ document.getElementById('rps-result').innerHTML=`<div class="big">${player}　VS　${computer}</div><div style="text-align:center;font-weight:800">${result}</div>`;
+ document.getElementById('rps-win').textContent=scores.win;document.getElementById('rps-draw').textContent=scores.draw;document.getElementById('rps-lose').textContent=scores.lose;
+}
+async function recognizeHand(){
+ const video=getImageSource('rps');
+ if(!video){alert('請先拍照或開啟相機');return;}
+ if(!window.Hands){alert('手勢辨識模型載入失敗，請確認網路後重新整理');return;}
+ const resultBox=document.getElementById('rps-result');
+ resultBox.textContent='正在辨識手勢…';
+ try{
+  if(!handModel){
+   handModel=new Hands({locateFile:(f)=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+   handModel.setOptions({maxNumHands:1,modelComplexity:1,minDetectionConfidence:.65,minTrackingConfidence:.6});
+  }
+  const found=await new Promise(resolve=>{
+   handModel.onResults(r=>resolve(r.multiHandLandmarks&&r.multiHandLandmarks.length?r.multiHandLandmarks[0]:null));
+   handModel.send({image:video});
+  });
+  if(!found){resultBox.textContent='沒有偵測到手掌，請將手完整放入畫面。';return;}
+  // Finger-up detection relative to wrist; thumb is intentionally ignored for robust 3-way mapping.
+  const tips=[8,12,16,20],pips=[6,10,14,18];
+  const up=tips.map((t,i)=>found[t].y<found[pips[i]].y);
+  const count=up.filter(Boolean).length;
+  let gesture=count<=1?'石頭':count===2?'剪刀':'布';
+  resultBox.innerHTML=`<div class="big">辨識結果：${gesture}</div><div class="small">依手指伸展數量估算；若判斷不正確，可使用下方手動按鈕。</div><button class="primary" style="width:100%;margin-top:10px" onclick="playRps('${gesture}')">確認並出拳</button>`;
+ }catch(e){resultBox.textContent='辨識發生問題：'+e.message;}
+}
+function getVideoFrame(game){
+ const source=getImageSource(game);
+ if(!source)return null;
+ const w=source.videoWidth||source.naturalWidth, h=source.videoHeight||source.naturalHeight;
+ if(!w||!h)return null;
+ const c=document.createElement('canvas');c.width=w;c.height=h;
+ c.getContext('2d').drawImage(source,0,0);return c;
+}
+function readDice(){
+ const c=getVideoFrame('dice');if(!c){alert('請先開啟相機');return;}
+ const ctx=c.getContext('2d'),w=c.width,h=c.height;
+ const img=ctx.getImageData(0,0,w,h),d=img.data;
+ // Detect dark circular pip-like components on a bright die/background; this is a basic prototype heuristic.
+ const gray=new Uint8Array(w*h),mask=new Uint8Array(w*h);
+ for(let i=0;i<w*h;i++){let k=i*4;gray[i]=(d[k]*.299+d[k+1]*.587+d[k+2]*.114);if(gray[i]<75)mask[i]=1;}
+ let seen=new Uint8Array(w*h),components=[];
+ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){let idx=y*w+x;if(!mask[idx]||seen[idx])continue;
+  let q=[idx],pts=[];seen[idx]=1;
+  while(q.length){let a=q.pop();pts.push(a);let ax=a%w,ay=(a/w)|0;
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){let nx=ax+dx,ny=ay+dy,ni=ny*w+nx;if(nx>0&&ny>0&&nx<w-1&&ny<h-1&&mask[ni]&&!seen[ni]){seen[ni]=1;q.push(ni);}}
+  }
+  if(pts.length>8&&pts.length<Math.max(500,w*h*.003)){let sx=0,sy=0;pts.forEach(a=>{sx+=a%w;sy+=(a/w)|0});components.push({n:pts.length,x:sx/pts.length,y:sy/pts.length});}
+ }
+ // Cluster nearby components and report a tentative pip count; user confirms using dropdown.
+ let count=components.length;
+ count=Math.max(1,Math.min(6,count));
+ document.getElementById('dice-player').value=String(count);
+ document.getElementById('dice-result').innerHTML=`<div class="big">初步估計：${count} 點</div><div class="small">這是簡易暗色區塊估算，背景、陰影或骰子邊緣可能造成誤判。請確認下方點數後再比大小。</div>`;
+}
+function rollDice(){
+ const p=Number(document.getElementById('dice-player').value),c=Math.floor(Math.random()*6)+1;
+ const r=p>c?'玩家獲勝':p<c?'電腦獲勝':'平手';
+ document.getElementById('dice-result').innerHTML=`<div class="big">🎲 ${p}　VS　${c}</div><div style="text-align:center;font-weight:800">${r}</div>`;
+}
+function captureCard(){
+ const c=getVideoFrame('cards');if(!c){alert('請先拍攝牌面');return;}
+ document.getElementById('cards-result').innerHTML='<div class="big">已拍攝牌面</div><div class="small">請依照鏡頭中的牌面，確認下方花色與牌面選項，再開始比牌。</div>';
+}
+function playCard(){
+ const rank=document.getElementById('rank').value,suit=document.getElementById('suit').value;
+ const deck=['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+ const comp=deck[Math.floor(Math.random()*13)],val=x=>deck.indexOf(x);
+ const result=val(rank)>val(comp)?'玩家獲勝':val(rank)<val(comp)?'電腦獲勝':'平手';
+ const cs=['♠ 黑桃','♥ 紅心','♦ 方塊','♣ 梅花'][Math.floor(Math.random()*4)];
+ document.getElementById('cards-result').innerHTML=`<div class="big">${suit} ${rank}　VS　${cs} ${comp}</div><div style="text-align:center;font-weight:800">${result}</div>`;
+}
+let board=Array(9).fill(''),finished=false;
+function drawBoard(){
+ const el=document.getElementById('board');el.innerHTML='';
+ board.forEach((v,i)=>{let b=document.createElement('button');b.className='cell';b.textContent=v;b.disabled=!!v||finished;b.onclick=()=>move(i);el.appendChild(b)});
+}
+function winner(mark){
+ const lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+ return lines.some(l=>l.every(i=>board[i]===mark));
+}
+function move(i){
+ if(board[i]||finished)return;board[i]='X';
+ if(winner('X')){finished=true;document.getElementById('ttt-result').textContent='恭喜！玩家 X 獲勝。';drawBoard();return;}
+ if(board.every(Boolean)){finished=true;document.getElementById('ttt-result').textContent='平手！';drawBoard();return;}
+ computerMove();
+}
+function computerMove(){
+ // Win if possible, block player, otherwise take center/corner/random.
+ const available=board.map((v,i)=>v===''?i:-1).filter(i=>i>=0);
+ const choose=(mark)=>{for(const i of available){board[i]=mark;let w=winner(mark);board[i]='';if(w)return i;}return null;};
+ let i=choose('O');if(i===null)i=choose('X');if(i===null&&board[4]==='')i=4;
+ if(i===null){const corners=[0,2,6,8].filter(x=>board[x]==='');if(corners.length)i=corners[Math.floor(Math.random()*corners.length)];}
+ if(i===null)i=available[Math.floor(Math.random()*available.length)];
+ board[i]='O';
+ if(winner('O')){finished=true;document.getElementById('ttt-result').textContent='電腦 O 獲勝，再挑戰一次吧！';}
+ else if(board.every(Boolean)){finished=true;document.getElementById('ttt-result').textContent='平手！';}
+ else document.getElementById('ttt-result').textContent='輪到玩家 X。';
+ drawBoard();
+}
+function resetBoard(){board=Array(9).fill('');finished=false;document.getElementById('ttt-result').textContent='輪到玩家 X。';drawBoard();}
+async function cameraBoard(){
+ alert('井字遊戲目前使用觸控棋盤操作；鏡頭自動讀取 O／X 尚未加入。');
+}
+drawBoard();
+</script>
+</body></html>
